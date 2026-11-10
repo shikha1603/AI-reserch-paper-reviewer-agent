@@ -1,0 +1,720 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&family=Source+Serif+4:ital,opsz,wght@0,8..60,400;0,8..60,600;1,8..60,400&display=swap');
+
+:root {
+    --bg-color: #FAFAF8;
+    --surface-color: #FFFFFF;
+    --text-color: #1A1A1A;
+    --muted-text: #6B6B6B;
+    --hairline-border: #E6E6E1;
+    --accent-color: #1F3A5F;
+    --accent-text: #FFFFFF;
+    --accent-hover: #142740;
+    --color-accept: #2F6B4F;
+    --color-borderline: #8A6D1F;
+    --color-reject: #8C3B3B;
+    --font-serif: "Source Serif 4", Georgia, Cambria, "Times New Roman", Times, serif;
+    --font-sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    --font-mono: "JetBrains Mono", "SF Mono", Monaco, Inconsolata, Consolas, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+    :root {
+        --bg-color: #121212;
+        --surface-color: #1C1C1C;
+        --text-color: #EDEDED;
+        --muted-text: #9A9A9A;
+        --hairline-border: #2E2E2E;
+        --accent-color: #8FB0DA;
+        --accent-text: #121212;
+        --accent-hover: #AEC8EC;
+        --color-accept: #68B684;
+        --color-borderline: #D4B35D;
+        --color-reject: #E07070;
+    }
+}
+
+[data-theme="dark"], body.theme-dark, [data-base-theme="dark"] {
+    --bg-color: #121212;
+    --surface-color: #1C1C1C;
+    --text-color: #EDEDED;
+    --muted-text: #9A9A9A;
+    --hairline-border: #2E2E2E;
+    --accent-color: #8FB0DA;
+    --accent-text: #121212;
+    --accent-hover: #AEC8EC;
+    --color-accept: #68B684;
+    --color-borderline: #D4B35D;
+    --color-reject: #E07070;
+}
+
+/* Base resets & layout */
+html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
+    background-color: var(--bg-color) !important;
+    color: var(--text-color) !important;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+}
+
+/* Restrict main content to calm, single-column reading width */
+.main .block-container {
+    max-width: 760px !important;
+    padding-top: 40px !important;
+    padding-bottom: 5rem !important;
+    padding-left: 1.5rem !important;
+    padding-right: 1.5rem !important;
+    margin: 0 auto !important;
+}
+
+/* Hide default Streamlit chrome & tooltips */
+#MainMenu, footer, header [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stTooltipIcon"], [data-testid="stTooltipContent"] {
+    visibility: hidden !important;
+    display: none !important;
+}
+
+header {
+    background-color: transparent !important;
+    height: 0 !important;
+    min-height: 0 !important;
+}
+
+/* Typography */
+h1, h2, h3, h4, h5, h6 {
+    font-family: var(--font-serif) !important;
+    color: var(--text-color) !important;
+    font-weight: 600 !important;
+    letter-spacing: -0.01em;
+}
+
+p, div, label, span {
+    color: var(--text-color);
+}
+
+.review-prose {
+    font-family: var(--font-serif);
+    font-size: 16px;
+    line-height: 1.68;
+    color: var(--text-color);
+}
+
+.review-prose h1, .review-prose h2, .review-prose h3, .review-prose h4 {
+    margin-top: 1.6rem;
+    margin-bottom: 0.6rem;
+}
+
+.review-prose p {
+    margin-bottom: 1rem;
+}
+
+.review-prose ul, .review-prose ol {
+    margin-bottom: 1rem;
+    padding-left: 1.4rem;
+}
+
+.review-prose li {
+    margin-bottom: 0.35rem;
+}
+
+/* Sidebar styling & spacing */
+[data-testid="stSidebar"] {
+    background-color: var(--bg-color) !important;
+    border-right: 1px solid var(--hairline-border) !important;
+}
+
+[data-testid="stSidebar"] > div:first-child {
+    padding-top: 0.75rem !important;
+    padding-left: 1.25rem !important;
+    padding-right: 1.25rem !important;
+}
+
+[data-testid="stSidebarHeader"] {
+    padding: 0 !important;
+    min-height: 0 !important;
+    height: auto !important;
+}
+
+[data-testid="stSidebarCollapseButton"] button {
+    color: var(--muted-text) !important;
+    background: transparent !important;
+    border: none !important;
+    padding: 4px !important;
+}
+
+[data-testid="stSidebarCollapseButton"] svg {
+    fill: var(--muted-text) !important;
+    stroke: var(--muted-text) !important;
+    width: 16px !important;
+    height: 16px !important;
+}
+
+[data-testid="stSidebarNav"] {
+    display: none !important;
+}
+
+.sidebar-section-label {
+    font-family: var(--font-sans);
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted-text);
+    margin-top: 1.25rem;
+    margin-bottom: 0.5rem;
+    display: block;
+}
+
+/* Form inputs & controls */
+[data-testid="stTextInput"], [data-baseweb="input"], [data-baseweb="base-input"] {
+    background-color: var(--surface-color) !important;
+    border: 1px solid var(--hairline-border) !important;
+    border-radius: 4px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stTextInput"] input, input[type="text"], input[type="password"] {
+    background-color: transparent !important;
+    border: none !important;
+    color: var(--text-color) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    box-shadow: none !important;
+}
+
+/* Password reveal button inside input */
+[data-testid="stTextInput"] button, button[data-testid="stPasswordRevealer"] {
+    background-color: transparent !important;
+    border: none !important;
+    color: var(--muted-text) !important;
+}
+
+[data-testid="stTextInput"] svg {
+    fill: var(--muted-text) !important;
+    stroke: var(--muted-text) !important;
+}
+
+textarea, [data-baseweb="textarea"], [data-baseweb="textarea"] > div {
+    background-color: var(--surface-color) !important;
+    border: 1px solid var(--hairline-border) !important;
+    border-radius: 4px !important;
+    color: var(--text-color) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    box-shadow: none !important;
+}
+
+/* Selectbox */
+[data-testid="stSelectbox"] [data-baseweb="select"] > div {
+    background-color: var(--surface-color) !important;
+    border: 1px solid var(--hairline-border) !important;
+    border-radius: 4px !important;
+    color: var(--text-color) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stSelectbox"] svg {
+    fill: var(--muted-text) !important;
+}
+
+[data-baseweb="popover"], [data-baseweb="menu"], li[role="option"] {
+    background-color: var(--surface-color) !important;
+    color: var(--text-color) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 13.5px !important;
+}
+
+li[role="option"]:hover, li[aria-selected="true"] {
+    background-color: var(--hairline-border) !important;
+    color: var(--text-color) !important;
+}
+
+/* Keyboard focus rings */
+input:focus-visible, textarea:focus-visible, button:focus-visible, [data-baseweb="select"] > div:focus-within {
+    border-color: var(--accent-color) !important;
+    outline: 2px solid var(--accent-color) !important;
+    outline-offset: 1px !important;
+}
+
+/* Checkboxes */
+[data-testid="stCheckbox"] label span:first-child {
+    background-color: var(--surface-color) !important;
+    border: 1px solid var(--hairline-border) !important;
+    border-radius: 3px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stCheckbox"] label:has(input:checked) span:first-child {
+    background-color: var(--accent-color) !important;
+    border-color: var(--accent-color) !important;
+}
+
+[data-testid="stCheckbox"] label span:first-child svg {
+    fill: var(--accent-text) !important;
+    stroke: var(--accent-text) !important;
+}
+
+[data-testid="stCheckbox"] label p {
+    color: var(--text-color) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 13.5px !important;
+}
+
+/* Buttons */
+.stButton > button {
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    font-weight: 500 !important;
+    border-radius: 4px !important;
+    border: 1px solid var(--hairline-border) !important;
+    background-color: var(--surface-color) !important;
+    color: var(--text-color) !important;
+    box-shadow: none !important;
+    padding: 6px 14px !important;
+    transition: all 0.15s ease-in-out !important;
+}
+
+.stButton > button:hover {
+    border-color: var(--text-color) !important;
+    color: var(--text-color) !important;
+}
+
+/* Primary Action Button */
+.stButton > button[kind="primary"], [data-testid="stBaseButton-primary"] {
+    background-color: var(--accent-color) !important;
+    border: 1px solid var(--accent-color) !important;
+    color: var(--accent-text) !important;
+    font-weight: 500 !important;
+}
+
+.stButton > button[kind="primary"]:hover, [data-testid="stBaseButton-primary"]:hover {
+    background-color: var(--accent-hover) !important;
+    border-color: var(--accent-hover) !important;
+    color: var(--accent-text) !important;
+}
+
+/* Disabled state */
+.stButton > button:disabled, .stButton > button[disabled], [data-testid="stBaseButton-primary"]:disabled {
+    background-color: transparent !important;
+    border: 1px solid var(--hairline-border) !important;
+    color: var(--muted-text) !important;
+    cursor: not-allowed !important;
+    opacity: 0.55 !important;
+}
+
+/* Segmented Control / Horizontal Radio */
+[data-testid="stSegmentedControl"] {
+    background: transparent !important;
+    border: none !important;
+    gap: 16px !important;
+    padding: 0 !important;
+}
+
+[data-testid="stSegmentedControl"] button {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid transparent !important;
+    color: var(--muted-text) !important;
+    border-radius: 0 !important;
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    padding: 4px 4px 6px 4px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stSegmentedControl"] button[aria-checked="true"], [data-testid="stSegmentedControl"] button[data-checked="true"] {
+    color: var(--accent-color) !important;
+    border-bottom: 2px solid var(--accent-color) !important;
+    font-weight: 500 !important;
+    background: transparent !important;
+}
+
+[data-testid="stSegmentedControl"] button:hover {
+    color: var(--text-color) !important;
+}
+
+/* Radio fallback */
+[data-testid="stRadio"] div[role="radiogroup"] {
+    display: flex !important;
+    gap: 20px !important;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label div:first-child {
+    display: none !important;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label {
+    padding: 4px 2px 6px 2px !important;
+    border-bottom: 2px solid transparent !important;
+    cursor: pointer !important;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label p {
+    font-family: var(--font-sans) !important;
+    font-size: 14px !important;
+    color: var(--muted-text) !important;
+    margin: 0 !important;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) {
+    border-bottom: 2px solid var(--accent-color) !important;
+}
+
+[data-testid="stRadio"] div[role="radiogroup"] label:has(input:checked) p {
+    color: var(--accent-color) !important;
+    font-weight: 500 !important;
+}
+
+/* File Uploader: Single dashed hairline dropzone, no double box */
+[data-testid="stFileUploader"] {
+    border: none !important;
+    background: transparent !important;
+    padding: 0 !important;
+}
+
+[data-testid="stFileUploaderDropzone"] {
+    border: 1px dashed var(--hairline-border) !important;
+    background-color: transparent !important;
+    border-radius: 4px !important;
+    padding: 1.5rem !important;
+}
+
+[data-testid="stFileUploaderDropzone"] button {
+    background-color: var(--surface-color) !important;
+    color: var(--text-color) !important;
+    border: 1px solid var(--hairline-border) !important;
+    border-radius: 4px !important;
+    font-family: var(--font-sans) !important;
+    font-size: 13px !important;
+    padding: 5px 12px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stFileUploaderDropzoneInstructions"], [data-testid="stFileUploaderDropzone"] small, [data-testid="stFileUploaderDropzone"] span {
+    color: var(--muted-text) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 13px !important;
+}
+
+[data-testid="stFileUploaderDropzone"] svg {
+    fill: var(--muted-text) !important;
+    stroke: var(--muted-text) !important;
+}
+
+/* Slider: 2px thin track, 12px accent thumb, hide floating tooltip */
+[data-testid="stSlider"] [data-baseweb="slider"] {
+    margin-top: 4px !important;
+    margin-bottom: 4px !important;
+}
+
+[data-testid="stSlider"] [data-baseweb="slider"] > div:first-child {
+    height: 2px !important;
+    background-color: var(--hairline-border) !important;
+}
+
+[data-testid="stSlider"] [data-baseweb="slider"] [role="slider"] {
+    width: 12px !important;
+    height: 12px !important;
+    background-color: var(--accent-color) !important;
+    border: 1px solid var(--accent-color) !important;
+    box-shadow: none !important;
+    top: -5px !important;
+}
+
+[data-testid="stSlider"] [data-testid="stThumbValue"], [data-testid="stSliderTickBar"] {
+    display: none !important;
+}
+
+.slider-label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    color: var(--text-color);
+    margin-bottom: 2px;
+}
+
+.slider-value-mono {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    color: var(--muted-text);
+}
+
+/* Tabs: text-only, 1px active underline */
+[data-testid="stTabs"] {
+    border-bottom: 1px solid var(--hairline-border);
+    margin-bottom: 1.5rem;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    background-color: transparent !important;
+    gap: 1.5rem !important;
+    border-bottom: 1px solid var(--hairline-border) !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"] {
+    font-family: var(--font-sans) !important;
+    font-size: 13.5px !important;
+    font-weight: 400 !important;
+    color: var(--muted-text) !important;
+    background-color: transparent !important;
+    border: none !important;
+    padding: 8px 2px 10px 2px !important;
+    border-bottom: 2px solid transparent !important;
+}
+
+[data-testid="stTabs"] [data-baseweb="tab"]:hover {
+    color: var(--text-color) !important;
+}
+
+[data-testid="stTabs"] [aria-selected="true"] {
+    color: var(--text-color) !important;
+    font-weight: 500 !important;
+    border-bottom: 2px solid var(--accent-color) !important;
+}
+
+/* Hairline dividers */
+hr {
+    border: 0 !important;
+    border-top: 1px solid var(--hairline-border) !important;
+    margin: 2rem 0 !important;
+}
+
+/* Captions and field hints */
+[data-testid="stCaptionContainer"] p, small, .field-hint {
+    color: var(--muted-text) !important;
+    font-family: var(--font-sans) !important;
+    font-size: 12.5px !important;
+    line-height: 1.4 !important;
+    margin-top: 2px !important;
+}
+
+/* Custom UI Components */
+.wordmark {
+    font-family: var(--font-serif);
+    font-size: 26px;
+    font-weight: 600;
+    color: var(--text-color);
+    letter-spacing: -0.02em;
+    margin-bottom: 2px;
+}
+
+.wordmark-sub {
+    font-family: var(--font-sans);
+    font-size: 14px;
+    color: var(--muted-text);
+    margin-bottom: 2rem;
+}
+
+/* Monospace Quiet Execution Log */
+.mono-log {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--muted-text);
+    background-color: var(--surface-color);
+    border: 1px solid var(--hairline-border);
+    border-radius: 4px;
+    padding: 12px 16px;
+    margin-bottom: 1.5rem;
+    line-height: 1.7;
+}
+
+.mono-log-line {
+    display: flex;
+    justify-content: space-between;
+}
+
+.mono-log-agent {
+    color: var(--text-color);
+    min-width: 140px;
+}
+
+.mono-log-status-done {
+    color: var(--color-accept);
+}
+
+.mono-log-status-running {
+    color: var(--accent-color);
+}
+
+.mono-log-status-failed {
+    color: var(--color-reject);
+}
+
+/* Scores Grid */
+.score-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+    gap: 16px;
+    margin: 1.5rem 0;
+    padding: 14px 0;
+    border-top: 1px solid var(--hairline-border);
+    border-bottom: 1px solid var(--hairline-border);
+}
+
+.score-cell {
+    display: flex;
+    flex-direction: column;
+}
+
+.score-label {
+    font-family: var(--font-sans);
+    font-size: 12px;
+    color: var(--muted-text);
+    margin-bottom: 4px;
+}
+
+.score-value {
+    font-family: var(--font-mono);
+    font-size: 17px;
+    font-weight: 500;
+    color: var(--text-color);
+    margin-bottom: 6px;
+}
+
+.score-bar-bg {
+    width: 100%;
+    height: 2px;
+    background-color: var(--hairline-border);
+    border-radius: 1px;
+    overflow: hidden;
+}
+
+.score-bar-fill {
+    height: 100%;
+    background-color: var(--accent-color);
+}
+
+/* Recommendation Header */
+.review-header-container {
+    padding-bottom: 1.5rem;
+    margin-bottom: 1.5rem;
+    border-bottom: 1px solid var(--hairline-border);
+}
+
+.review-headline {
+    font-family: var(--font-serif);
+    font-size: 22px;
+    font-weight: 600;
+    color: var(--text-color);
+    margin-bottom: 0.5rem;
+    line-height: 1.3;
+}
+
+.review-verdict-line {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    color: var(--muted-text);
+}
+
+.verdict-text-accept {
+    color: var(--color-accept);
+    font-weight: 600;
+}
+
+.verdict-text-borderline {
+    color: var(--color-borderline);
+    font-weight: 600;
+}
+
+.verdict-text-reject {
+    color: var(--color-reject);
+    font-weight: 600;
+}
+
+.verdict-separator {
+    color: var(--hairline-border);
+}
+
+/* Evidence and excerpts */
+.evidence-paragraph {
+    margin-bottom: 1.25rem;
+}
+
+.evidence-point {
+    font-family: var(--font-sans);
+    font-size: 14.5px;
+    font-weight: 500;
+    color: var(--text-color);
+    margin-bottom: 2px;
+}
+
+.evidence-quote {
+    font-family: var(--font-serif);
+    font-size: 13.5px;
+    font-style: italic;
+    color: var(--muted-text);
+    line-height: 1.55;
+    margin-top: 3px;
+    padding-left: 10px;
+    border-left: 2px solid var(--hairline-border);
+}
+
+/* Reproducibility checklist items */
+.checklist-item {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--hairline-border);
+    font-size: 13.5px;
+}
+
+.checklist-aspect {
+    font-family: var(--font-sans);
+    color: var(--text-color);
+}
+
+.checklist-detail {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    color: var(--muted-text);
+    margin-top: 2px;
+}
+
+.checklist-badge {
+    font-family: var(--font-mono);
+    font-size: 12px;
+    font-weight: 500;
+}
+
+.badge-pass { color: var(--color-accept); }
+.badge-fail { color: var(--color-reject); }
+.badge-unclear { color: var(--color-borderline); }
+
+/* Minimal inline export row */
+.export-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    color: var(--muted-text);
+    margin-top: 2.5rem;
+    padding-top: 1rem;
+    border-top: 1px solid var(--hairline-border);
+}
+
+.export-bar a, .export-bar button {
+    color: var(--accent-color) !important;
+    text-decoration: none !important;
+    cursor: pointer;
+}
+
+.export-bar a:hover {
+    text-decoration: underline !important;
+}
+
+/* Error banner */
+.error-notice {
+    border-left: 2px solid var(--color-reject);
+    padding: 8px 12px;
+    margin: 1rem 0;
+    font-family: var(--font-sans);
+    font-size: 13.5px;
+    color: var(--color-reject);
+    background-color: transparent;
+}

@@ -1,0 +1,80 @@
+Speculative Dual-Stream Latent Attention for Efficient Long-Context Transformer Inference
+
+Alexander Chen, Elena Rostova, Marcus Thorne
+Department of Computer Science, Stanford University
+{alexc, elenar, mthorne}@stanford.edu
+
+ABSTRACT
+The quadratic computational and memory complexity of standard multi-head attention poses a prohibitive bottleneck when deploying Large Language Models (LLMs) over extended context windows. While existing methods apply static key-value (KV) cache pruning or sliding-window approximations, they typically suffer from irreversible information loss on long-range associative recall tasks. In this paper, we propose Speculative Dual-Stream Latent Attention (SDLA), an inference acceleration architecture that decouples sequence modeling into a high-throughput speculative local window and a compressed low-rank global latent stream. By continuously tracking attention entropy across transformer layers, SDLA speculatively bypasses memory-intensive head computations with theoretical bounds on approximation error. Evaluated on LLaMA-3-8B across sequence lengths from 16k to 64k tokens, SDLA achieves a 2.8x wall-clock decode speedup and reduces KV cache memory consumption by 68% while preserving 98.4% retrieval fidelity on synthetic needle-in-a-haystack and multi-hop reasoning benchmarks. Code and pre-trained checkpoint weights are made available at https://github.com/anonymous-submission/speculative-latent-attn.
+
+1. INTRODUCTION
+Modern transformer architectures have expanded their theoretical context horizons to hundreds of thousands of tokens. However, the serving throughput of models such as LLaMA-3 and Mistral remains severely throttled by the memory capacity and memory bandwidth constraints of the GPU KV cache. At a batch size of 1 and context window of 64k tokens, the KV cache of an 8-billion parameter model consumes over 16 GB of VRAM, exceeding the capacity of standard consumer hardware.
+
+To mitigate this constraint, prior works have explored either exact kernel optimizations like FlashAttention-2 or token-dropping heuristics such as StreamingLLM and SnapKV. Nevertheless, heuristic pruning frequently drops critical tokens necessary for associative retrieval, while exact kernels do not reduce absolute memory usage.
+
+In this work, we propose Speculative Dual-Stream Latent Attention (SDLA). Our core insight is that over 70% of attention heads exhibit high entropy during deep generation steps, meaning their attention weights are diffuse and can be projected into a low-dimensional latent manifold without altering the argmax predictive distribution. SDLA couples this latent compressor with a speculative token predictor to achieve near-exact attention outputs with sub-quadratic memory complexity.
+
+Our primary contributions are:
+- The design of Speculative Dual-Stream Latent Attention, decoupling local sliding-window attention from compressed latent representations.
+- A dynamic entropy-guided thresholding algorithm with proven convergence and error bounds.
+- Comprehensive empirical validation on PG-19, Needle-in-a-Haystack, and the Ruler benchmark, demonstrating 2.8x speedup and 68% VRAM reduction.
+
+2. RELATED WORK
+KV Cache Optimization:
+PagedAttention and vLLM optimized physical memory fragmentation without altering mathematical attention states. FlashAttention-2 reorganized GPU SRAM tiles to minimize HBM reads and writes.
+
+Sparse and Linear Attention:
+StreamingLLM discovered the 'attention sink' phenomenon, preserving initial tokens to stabilize autoregressive generation. SnapKV computes head-specific pooling filters during prompt prefilling. In contrast to static token eviction, SDLA maintains a continuous latent pathway for all tokens.
+
+Speculative Decoding:
+Speculative decoding uses a smaller draft model to verify candidate tokens in parallel. We adapt the spirit of speculative verification directly to attention matrix computation within a single model.
+
+3. METHODOLOGY
+3.1 Mathematical Formulation
+Let X in R^{N x d} represent input representations for a sequence of length N. Standard multi-head attention computes:
+Attention(Q, K, V) = softmax(Q K^T / sqrt(d_k)) V.
+
+In SDLA, we partition the query-key interactions into two parallel streams:
+1. Local Exact Stream: Computes exact attention over a sliding window W_local of the preceding 1024 tokens.
+2. Global Latent Stream: Projects keys and values beyond W_local into a low-rank latent subspace of dimension r << d_k using projection matrices P_K and P_V.
+
+3.2 Error Bounds and Convergence
+Theorem 1 (Approximation Bound): Let A_full denote the exact attention matrix and A_spec denote the SDLA reconstructed matrix. If the attention distribution satisfies delta-Lipschitz smoothness, then:
+|| A_full - A_spec ||_F <= epsilon / sqrt(d_k),
+where epsilon is bounded by the singular value truncation of the latent projector.
+
+4. EXPERIMENTS AND BENCHMARKS
+We conduct our empirical investigations using LLaMA-3-8B and Mistral-7B-v0.2. Models are evaluated across sequence lengths of 16,384, 32,768, and 65,536 tokens on 8x NVIDIA A100 80GB SXM4 GPUs running CUDA 12.2 and PyTorch 2.3.
+
+Benchmarks:
+1. PG-19 Language Modeling: Evaluating perplexity on long narrative texts.
+2. Needle-in-a-Haystack: Evaluating retrieval accuracy of arbitrary keys inserted into synthetic contexts up to 64k tokens.
+3. Ruler Benchmark: Evaluating complex long-context tasks including multi-hop tracing and aggregation.
+
+Hyperparameters:
+Local window size W_local = 1024. Latent rank r = 32. Entropy threshold tau = 0.45. Batch size = 1, 4, 8. All inference benchmarks use greedy decoding unless otherwise specified.
+
+5. RESULTS AND DISCUSSION
+5.1 Throughput and Memory Consumption
+Table 1 summarizes decode latency and peak memory on LLaMA-3-8B at 64k tokens:
+- FlashAttention-2: 42.1 ms/tok, 24.2 GB VRAM, Perplexity 8.14
+- StreamingLLM: 18.4 ms/tok, 7.8 GB VRAM, Perplexity 11.45
+- SnapKV: 21.2 ms/tok, 8.9 GB VRAM, Perplexity 8.42
+- SDLA (Ours): 15.0 ms/tok, 7.6 GB VRAM, Perplexity 8.19
+
+SDLA achieves a 2.8x speedup over FlashAttention-2 and reduces memory footprint by 68% while maintaining perplexity within 0.05 points of exact attention.
+
+5.2 Needle-in-a-Haystack Retrieval Accuracy
+On the 64k Needle test, SDLA achieves 98.4% average retrieval accuracy across all depth and length permutations, compared to 99.1% for exact FlashAttention-2 and 62.3% for StreamingLLM.
+
+5.3 Ablation Studies
+Disabling the speculative verification component drops decode throughput by 34%, confirming that head-skipping is essential for maximum latency reduction. Similarly, reducing latent rank r from 32 to 16 causes a notable degradation on multi-hop question answering.
+
+6. CONCLUSION AND BROADER IMPACT
+We presented Speculative Dual-Stream Latent Attention (SDLA), a method that resolves the KV cache bottleneck for long-context Transformers. By combining local sliding-window attention with compressed global latent projection, SDLA achieves linear memory scaling and a 2.8x speedup. In future work, we plan to extend this approach to multimodal video models and ultra-long contexts exceeding 1 million tokens.
+
+REFERENCES
+1. Dao, T. (2023). FlashAttention-2: Faster attention with better parallelism and work partitioning. arXiv:2307.08691.
+2. Xiao, G., Tian, Y., Chen, B., Han, S., & Lewis, M. (2023). Efficient streaming language models with attention sinks. arXiv:2309.17453.
+3. Li, Y., Huang, Y., You, B., et al. (2024). SnapKV: LLM knows what you are looking for before generation. arXiv:2404.14469.
+4. Kwon, W., Li, Z., Zhuang, S., et al. (2023). Efficient memory management for large language model serving with PagedAttention. SOSP 2023.
