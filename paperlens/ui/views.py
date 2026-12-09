@@ -87,7 +87,7 @@ def render_input_section() -> Tuple[Optional[Any], Optional[str], bool]:
     return source_content, source_type, submitted
 
 
-def render_review_results(review) -> None:
+def render_review_results(review, is_mock: bool = False) -> None:
     """Renders review structured as an academic manuscript evaluation."""
     meta = review.meta_review
     paper = review.paper_metadata
@@ -95,6 +95,7 @@ def render_review_results(review) -> None:
 
     # 1. Title & Meta Header
     authors_str = ", ".join(paper.authors) if paper.authors else "Not stated"
+    mode_tag = "Mock mode (sample output)" if is_mock else "Live review"
     st.markdown(
         f'<div class="review-header-container">'
         f'  <div class="review-headline">{paper.title}</div>'
@@ -106,6 +107,8 @@ def render_review_results(review) -> None:
         f'    <span>Confidence {meta.confidence_score}/5</span>'
         f'    <span class="verdict-separator">/</span>'
         f'    <span>{review.review_style} ({review.strictness})</span>'
+        f'    <span class="verdict-separator">/</span>'
+        f'    <span>{mode_tag}</span>'
         f'  </div>'
         f'  <div style="margin-top: 6px; font-size: 13px; color: var(--muted-text);">'
         f'    Authors: {authors_str}'
@@ -119,7 +122,9 @@ def render_review_results(review) -> None:
 
     # 3. Final Written Meta-Review First
     st.markdown("### Decision & Evaluation")
-    st.markdown(f'<div class="review-prose">{meta.final_review_text}</div>', unsafe_allow_html=True)
+    with st.container():
+        st.markdown('<span class="review-prose-anchor"></span>', unsafe_allow_html=True)
+        st.markdown(meta.final_review_text)
 
     st.markdown('<div style="height: 24px;"></div>', unsafe_allow_html=True)
 

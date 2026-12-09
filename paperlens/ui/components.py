@@ -23,7 +23,7 @@ def render_sidebar() -> Dict[str, Any]:
     with st.sidebar:
         st.markdown('<span class="sidebar-section-label" style="margin-top: 0.25rem;">Model & Access</span>', unsafe_allow_html=True)
 
-        has_env_key = bool(config.ANTHROPIC_API_KEY)
+        has_env_key = bool(config.GEMINI_API_KEY)
         if "mock_mode" not in st.session_state:
             st.session_state["mock_mode"] = not has_env_key
 
@@ -34,7 +34,7 @@ def render_sidebar() -> Dict[str, Any]:
         )
         st.session_state["mock_mode"] = mock_mode
 
-        api_key = config.ANTHROPIC_API_KEY
+        api_key = config.GEMINI_API_KEY
         if mock_mode:
             st.caption("Mock mode returns sample output. No API key needed.")
         else:
@@ -44,18 +44,15 @@ def render_sidebar() -> Dict[str, Any]:
                 if "user_api_key" not in st.session_state:
                     st.session_state["user_api_key"] = ""
                 user_key = st.text_input(
-                    "Anthropic API key",
+                    "Gemini API key",
                     value=st.session_state["user_api_key"],
                     type="password"
                 )
                 st.session_state["user_api_key"] = user_key
                 api_key = user_key
 
-        model = st.selectbox(
-            "Model",
-            options=["claude-sonnet-4-5", "claude-3-5-haiku-20241022", "claude-3-opus-20240229"],
-            index=0
-        )
+        models = ["gemini-2.5-flash", "gemini-2.5-flash-lite"]
+        model = st.selectbox("Model", options=models, index=models.index(config.LLM_MODEL) if config.LLM_MODEL in models else 0)
 
         st.markdown('<span class="sidebar-section-label">Review Protocol</span>', unsafe_allow_html=True)
 

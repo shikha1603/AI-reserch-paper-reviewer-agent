@@ -1,14 +1,12 @@
-"""Provider-agnostic LLM Client for PaperLens.
-
-Wraps the Anthropic API (or mock provider) with retry backoff, JSON repairs,
-and strict Pydantic schema validation. Easily extensible for OpenAI or Ollama.
-"""
+"""Provider-agnostic LLM Client for PaperLens."""
 
 import json
 import logging
 import re
 import time
 from typing import Type, TypeVar, Optional, Any, Dict
+
+import requests
 from pydantic import BaseModel, ValidationError
 
 from paperlens import config
@@ -18,57 +16,109 @@ from paperlens.llm.mock import (
     get_mock_novelty,
     get_mock_reproducibility,
     get_mock_critic,
-    get_mock_meta_review
+    get_mock_meta_review,
 )
 
 logger = logging.getLogger("paperlens.llm")
 T = TypeVar("T", bound=BaseModel)
 
+ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
+ANTHROPIC_VERSION = "2023-06-01"
+GEMINI_API_URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
+
+
+def _extract_balanced_json(text: str) -> str:
+    """Extracts the first balanced top-level JSON object from arbitrary text."""
+    start = text.find("{")
+    if start == -1:
+        return text.strip()
+
+    depth = 0
+    in_string = False
+    escape = False
+
+    for idx in range(start, len(text)):
+        ch = text[idx]
+        if escape:
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            continue
+        if not in_string:
+            if ch == "{":
+                depth += 1
+            elif ch == "}":
+                depth -= 1
+                if depth == 0:
+                    return text[start : idx + 1]
+
+    end = text.rfind("}")
+    if end > start:
+        return text[start : end + 1]
+    return text[start:].strip()
+
+
+def _escape_newlines_in_strings(text: str) -> str:
+    """Escapes raw newlines/tabs only inside JSON string literals."""
+    out = []
+    in_string = False
+    escape = False
+    for ch in text:
+        if escape:
+            out.append(ch)
+            escape = False
+            continue
+        if ch == "\\" and in_string:
+            out.append(ch)
+            escape = True
+            continue
+        if ch == '"':
+            in_string = not in_string
+            out.append(ch)
+            continue
+        if in_string and ch == "\n":
+            out.append("\\n")
+        elif in_string and ch == "\r":
+            out.append("\\r")
+        elif in_string and ch == "\t":
+            out.append("\\t")
+        else:
+            out.append(ch)
+    return "".join(out)
+
 
 def extract_and_repair_json(text: str) -> Dict[str, Any]:
-    """Extracts JSON from model response text and applies heuristic repairs.
-
-    Handles markdown fences, leading/trailing conversational text, and common
-    JSON syntax errors (such as trailing commas).
-    """
+    """Extracts a JSON object from LLM text output and repairs common syntax issues."""
     cleaned = text.strip()
 
-    # If code fence is present, extract contents between ```json and ```
-    code_fence_pattern = r"```(?:json)?\s*([\s\S]*?)\s*```"
-    match = re.search(code_fence_pattern, cleaned, re.IGNORECASE)
-    if match:
-        cleaned = match.group(1).strip()
-    else:
-        # Otherwise find outermost curly braces
-        start = cleaned.find("{")
-        end = cleaned.rfind("}")
-        if start != -1 and end != -1 and end > start:
-            cleaned = cleaned[start : end + 1]
+    code_fence = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", cleaned, re.IGNORECASE)
+    if code_fence:
+        cleaned = code_fence.group(1).strip()
 
-    # Attempt 1: Direct parse
-    try:
-        return json.loads(cleaned)
-    except json.JSONDecodeError:
-        pass
+    cleaned = _extract_balanced_json(cleaned)
 
-    # Attempt 2: Clean trailing commas before closing braces/brackets
-    repaired = re.sub(r",\s*([}\]])", r"\1", cleaned)
-    try:
-        return json.loads(repaired)
-    except json.JSONDecodeError:
-        pass
+    for candidate in (
+        cleaned,
+        re.sub(r",\s*([}\]])", r"\1", cleaned),
+        _escape_newlines_in_strings(re.sub(r",\s*([}\]])", r"\1", cleaned)),
+    ):
+        try:
+            parsed = json.loads(candidate, strict=False)
+            if isinstance(parsed, dict):
+                return parsed
+        except json.JSONDecodeError:
+            continue
 
-    # Attempt 3: Replace unescaped newlines within strings
-    repaired = re.sub(r'(?<!\\)\n', r'\\n', repaired)
-    try:
-        return json.loads(repaired)
-    except Exception as e:
-        logger.error(f"Failed to parse and repair JSON. Raw text: {text[:300]}... Error: {e}")
-        raise ValueError(f"Could not parse valid JSON from LLM response: {e}") from e
+    logger.error("Failed to parse and repair JSON from LLM output (first 300 chars): %s", text[:300])
+    raise ValueError("Could not parse valid JSON object from LLM response.")
 
 
 class LLMClient:
-    """Provider-agnostic LLM Client with retries, exponential backoff, and JSON validation."""
+    """Provider-agnostic LLM Client with retries, exponential backoff, and structured JSON output."""
 
     def __init__(
         self,
@@ -77,26 +127,37 @@ class LLMClient:
         api_key: Optional[str] = None,
         mock_mode: Optional[bool] = None,
         max_retries: int = 3,
-        initial_backoff: float = 2.0
+        initial_backoff: float = 2.0,
     ):
         self.provider = (provider or config.LLM_PROVIDER).lower()
         self.model = model or config.LLM_MODEL
-        self.api_key = api_key or config.ANTHROPIC_API_KEY
+        configured_keys = {
+            "gemini": config.GEMINI_API_KEY,
+            "anthropic": config.ANTHROPIC_API_KEY,
+            "openai": config.OPENAI_API_KEY,
+        }
+        self.api_key = (api_key if api_key is not None else configured_keys.get(self.provider, "")).strip()
         self.mock_mode = (
-            mock_mode if mock_mode is not None
+            mock_mode
+            if mock_mode is not None
             else (config.MOCK_MODE or not bool(self.api_key))
         )
         self.max_retries = max_retries
         self.initial_backoff = initial_backoff
 
         self._anthropic_client = None
+        if not self.mock_mode and self.provider == "gemini" and not self.api_key:
+            raise ValueError("Gemini API key is required when mock mode is disabled.")
         if not self.mock_mode and self.provider == "anthropic":
+            if not self.api_key:
+                raise ValueError("Anthropic API key is required when mock mode is disabled.")
             try:
                 import anthropic
                 self._anthropic_client = anthropic.Anthropic(api_key=self.api_key)
-            except Exception as e:
-                logger.warning(f"Could not initialize Anthropic client: {e}. Falling back to MOCK mode.")
-                self.mock_mode = True
+            except ImportError:
+                logger.info("anthropic SDK not installed; using direct HTTPS client for Anthropic API.")
+            except Exception as exc:
+                logger.warning("Anthropic SDK init error (%s); using direct HTTPS client.", exc)
 
     def generate(
         self,
@@ -104,82 +165,221 @@ class LLMClient:
         schema_class: Type[T],
         system_prompt: Optional[str] = None,
         temperature: float = 0.2,
-        context_hints: Optional[Dict[str, Any]] = None
+        context_hints: Optional[Dict[str, Any]] = None,
     ) -> T:
         """Generates structured output validated against the specified Pydantic schema.
 
-        Args:
-            prompt: User prompt content.
-            schema_class: Target Pydantic model class.
-            system_prompt: System prompt with instructions and rubric.
-            temperature: Sampling temperature.
-            context_hints: Optional auxiliary metadata (e.g., paper_title, strictness, style).
-
-        Returns:
-            An instance of schema_class.
+        Raises RuntimeError / ValueError in live mode if all retry attempts fail,
+        rather than silently substituting mock data.
         """
         if self.mock_mode:
             return self._generate_mock(schema_class, context_hints or {})
 
-        schema_json = json.dumps(schema_class.model_json_schema(), indent=2)
+        if self.provider in ("anthropic", "gemini") and not self.api_key:
+            raise ValueError(f"No {self.provider.title()} API key configured. Enable mock mode or enter a valid API key.")
+
+        schema_dict = schema_class.model_json_schema()
+        schema_json = json.dumps(schema_dict, indent=2)
+        base_system = system_prompt or "You are an expert research scientist peer reviewer."
         full_system = (
-            f"{system_prompt or 'You are an expert research scientist peer reviewer.'}\n\n"
-            f"CRITICAL REQUIREMENT: You MUST respond strictly with a valid JSON object matching this schema:\n"
-            f"{schema_json}\n"
-            f"Do not output markdown code fences, prelude, or explanations outside the JSON."
+            f"{base_system}\n\n"
+            f"CRITICAL OUTPUT REQUIREMENT:\n"
+            f"Return strictly valid JSON conforming to this Pydantic schema:\n{schema_json}\n"
+            f"Every required field must be populated directly from the paper text provided. "
+            f"Do not output prose or markdown fences outside the JSON."
         )
 
         backoff = self.initial_backoff
-        last_error = None
+        last_error: Optional[Exception] = None
 
         for attempt in range(1, self.max_retries + 1):
             try:
-                logger.info(f"Calling LLM ({self.provider}:{self.model}), attempt {attempt}/{self.max_retries}...")
-                raw_response = self._call_provider(full_system, prompt, temperature)
-                data = extract_and_repair_json(raw_response)
-                validated = schema_class.model_validate(data)
-                return validated
-            except (ValidationError, ValueError, Exception) as err:
-                last_error = err
-                logger.warning(f"Attempt {attempt} failed: {err}. Retrying in {backoff:.1f}s...")
-                time.sleep(backoff)
-                backoff *= 2
-
-        logger.error(f"All {self.max_retries} LLM attempts failed. Falling back to mock output.")
-        return self._generate_mock(schema_class, context_hints or {})
-
-    def _call_provider(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
-        """Dispatches prompt to configured provider."""
-        if self.provider == "anthropic":
-            if not self._anthropic_client:
-                raise RuntimeError("Anthropic client is not initialized.")
-            response = self._anthropic_client.messages.create(
-                model=self.model,
-                max_tokens=4096,
-                temperature=temperature,
-                system=system_prompt,
-                messages=[{"role": "user", "content": user_prompt}]
-            )
-            return response.content[0].text
-        elif self.provider == "openai":
-            # Extensible hook for OpenAI
-            try:
-                import openai
-                client = openai.OpenAI(api_key=config.OPENAI_API_KEY)
-                resp = client.chat.completions.create(
-                    model="gpt-4o",
+                logger.info("Calling LLM (%s:%s), attempt %d/%d", self.provider, self.model, attempt, self.max_retries)
+                payload = self._call_provider(
+                    system_prompt=full_system,
+                    user_prompt=prompt,
                     temperature=temperature,
-                    response_format={"type": "json_object"},
-                    messages=[
-                        {"role": "system", "content": system_prompt},
-                        {"role": "user", "content": user_prompt}
-                    ]
+                    schema_class=schema_class,
+                    schema_dict=schema_dict,
                 )
-                return resp.choices[0].message.content or "{}"
-            except Exception as e:
-                raise RuntimeError(f"OpenAI invocation failed: {e}")
-        else:
-            raise NotImplementedError(f"Provider '{self.provider}' is not supported.")
+                if isinstance(payload, dict):
+                    return schema_class.model_validate(payload)
+                data = extract_and_repair_json(payload)
+                return schema_class.model_validate(data)
+            except (ValidationError, ValueError, RuntimeError, requests.RequestException) as err:
+                last_error = err
+                err_msg = str(err)
+                # Do not retry authentication errors
+                if "401" in err_msg or "authentication" in err_msg.lower() or "invalid x-api-key" in err_msg.lower():
+                    raise RuntimeError(f"Authentication failed for {self.provider}: {err_msg}") from err
+                logger.warning("Attempt %d/%d failed: %s", attempt, self.max_retries, err_msg)
+                if attempt < self.max_retries:
+                    time.sleep(backoff)
+                    backoff *= 2
+
+        raise RuntimeError(
+            f"LLM call failed after {self.max_retries} attempts ({self.provider}:{self.model}): {last_error}"
+        ) from last_error
+
+    def _call_provider(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        schema_class: Type[T],
+        schema_dict: Dict[str, Any],
+    ) -> Any:
+        """Dispatches prompt to configured provider, preferring native structured tool output."""
+        if self.provider == "anthropic":
+            return self._call_anthropic(system_prompt, user_prompt, temperature, schema_class, schema_dict)
+        if self.provider == "gemini":
+            return self._call_gemini(system_prompt, user_prompt, temperature)
+        if self.provider == "openai":
+            return self._call_openai(system_prompt, user_prompt, temperature)
+        if self.provider == "ollama":
+            return self._call_ollama(system_prompt, user_prompt, temperature)
+        raise NotImplementedError(f"Provider '{self.provider}' is not supported.")
+
+    def _call_gemini(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
+        """Calls the Gemini generateContent API and requests JSON output."""
+        url = GEMINI_API_URL.format(model=self.model)
+        response = requests.post(
+            url,
+            headers={"x-goog-api-key": self.api_key},
+            json={
+                "systemInstruction": {"parts": [{"text": system_prompt}]},
+                "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
+                "generationConfig": {
+                    "temperature": temperature,
+                    "responseMimeType": "application/json",
+                },
+            },
+            timeout=120,
+        )
+        if response.status_code == 429:
+            raise RuntimeError("Gemini API rate limit exceeded (429).")
+        if response.status_code in (401, 403):
+            raise RuntimeError(f"Gemini API authentication failed ({response.status_code}).")
+        if response.status_code >= 400:
+            raise RuntimeError(f"Gemini API error ({response.status_code}): {response.text[:300]}")
+
+        candidates = response.json().get("candidates", [])
+        for candidate in candidates:
+            parts = candidate.get("content", {}).get("parts", [])
+            for part in parts:
+                if isinstance(part.get("text"), str):
+                    return part["text"]
+        raise ValueError("Gemini response contained no usable text content.")
+
+    def _call_anthropic(
+        self,
+        system_prompt: str,
+        user_prompt: str,
+        temperature: float,
+        schema_class: Type[T],
+        schema_dict: Dict[str, Any],
+    ) -> Any:
+        """Calls Anthropic Messages API using tool-use schema enforcement with text fallback."""
+        tool_name = f"submit_{schema_class.__name__.lower()}"
+        tools = [
+            {
+                "name": tool_name,
+                "description": f"Submit the structured {schema_class.__name__} evaluation.",
+                "input_schema": schema_dict,
+            }
+        ]
+        tool_choice = {"type": "tool", "name": tool_name}
+
+        if self._anthropic_client is not None:
+            try:
+                response = self._anthropic_client.messages.create(
+                    model=self.model,
+                    max_tokens=8192,
+                    temperature=temperature,
+                    system=system_prompt,
+                    tools=tools,
+                    tool_choice=tool_choice,
+                    messages=[{"role": "user", "content": user_prompt}],
+                )
+            except Exception as exc:
+                raise RuntimeError(f"Anthropic API request failed: {exc}") from exc
+            for block in response.content:
+                if getattr(block, "type", None) == "tool_use" and isinstance(getattr(block, "input", None), dict):
+                    return block.input
+            for block in response.content:
+                if getattr(block, "type", None) == "text":
+                    return block.text
+            raise ValueError("Anthropic response contained neither tool_use nor text content.")
+
+        # Direct HTTPS fallback via requests when anthropic SDK is not installed
+        headers = {
+            "x-api-key": self.api_key,
+            "anthropic-version": ANTHROPIC_VERSION,
+            "content-type": "application/json",
+        }
+        body = {
+            "model": self.model,
+            "max_tokens": 8192,
+            "temperature": temperature,
+            "system": system_prompt,
+            "tools": tools,
+            "tool_choice": tool_choice,
+            "messages": [{"role": "user", "content": user_prompt}],
+        }
+        resp = requests.post(ANTHROPIC_API_URL, headers=headers, json=body, timeout=120)
+        if resp.status_code == 429:
+            raise RuntimeError("Anthropic API rate limit exceeded (429).")
+        if resp.status_code == 401:
+            raise RuntimeError("Invalid Anthropic API key (401).")
+        if resp.status_code >= 400:
+            raise RuntimeError(f"Anthropic API error ({resp.status_code}): {resp.text[:300]}")
+
+        data = resp.json()
+        for block in data.get("content", []):
+            if block.get("type") == "tool_use" and isinstance(block.get("input"), dict):
+                return block["input"]
+        for block in data.get("content", []):
+            if block.get("type") == "text":
+                return block.get("text", "")
+        raise ValueError("Anthropic HTTPS response contained no usable content.")
+
+    def _call_openai(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
+        """Calls OpenAI Chat Completions API in JSON mode."""
+        try:
+            import openai
+        except ImportError as exc:
+            raise RuntimeError("openai package is not installed.") from exc
+
+        client = openai.OpenAI(api_key=self.api_key or config.OPENAI_API_KEY)
+        resp = client.chat.completions.create(
+            model=self.model if not self.model.startswith("gemini-") else "gpt-4o",
+            temperature=temperature,
+            response_format={"type": "json_object"},
+            messages=[
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        )
+        return resp.choices[0].message.content or "{}"
+
+    def _call_ollama(self, system_prompt: str, user_prompt: str, temperature: float) -> str:
+        """Calls a local Ollama server in JSON mode."""
+        resp = requests.post(
+            "http://localhost:11434/api/chat",
+            json={
+                "model": self.model,
+                "stream": False,
+                "format": "json",
+                "options": {"temperature": temperature},
+                "messages": [
+                    {"role": "system", "content": system_prompt},
+                    {"role": "user", "content": user_prompt},
+                ],
+            },
+            timeout=120,
+        )
+        resp.raise_for_status()
+        return resp.json().get("message", {}).get("content", "{}")
 
     def _generate_mock(self, schema_class: Type[T], hints: Dict[str, Any]) -> T:
         """Returns realistic canned output for the given schema."""
@@ -190,16 +390,15 @@ class LLMClient:
         schema_name = schema_class.__name__
         if schema_name == "SummarizerOutput":
             return get_mock_summarizer(title)  # type: ignore
-        elif schema_name == "MethodologyOutput":
+        if schema_name == "MethodologyOutput":
             return get_mock_methodology(strictness)  # type: ignore
-        elif schema_name == "NoveltyOutput":
+        if schema_name == "NoveltyOutput":
             return get_mock_novelty(strictness)  # type: ignore
-        elif schema_name == "ReproducibilityOutput":
+        if schema_name == "ReproducibilityOutput":
             return get_mock_reproducibility()  # type: ignore
-        elif schema_name == "CriticOutput":
+        if schema_name == "CriticOutput":
             return get_mock_critic()  # type: ignore
-        elif schema_name == "MetaReviewOutput":
+        if schema_name == "MetaReviewOutput":
             return get_mock_meta_review(style, strictness)  # type: ignore
 
-        # Fallback empty construction
         return schema_class.model_construct()

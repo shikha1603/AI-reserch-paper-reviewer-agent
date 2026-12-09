@@ -70,38 +70,48 @@ if submitted:
             with log_placeholder:
                 render_execution_log(log_entries)
 
-        llm_client = LLMClient(
-            model=settings["model"],
-            api_key=settings["api_key"],
-            mock_mode=settings["mock_mode"]
-        )
-        orchestrator = Orchestrator(llm_client=llm_client, use_cache=settings["use_cache"])
+        if not settings["mock_mode"] and not settings["api_key"]:
+            log_placeholder.empty()
+            render_error("Enter a Gemini API key in the sidebar or enable Mock mode.")
+        else:
+            try:
+                llm_client = LLMClient(
+                    model=settings["model"],
+                    api_key=settings["api_key"],
+                    mock_mode=settings["mock_mode"]
+                )
+                orchestrator = Orchestrator(llm_client=llm_client, use_cache=settings["use_cache"])
 
-        try:
-            review = orchestrator.review_paper(
-                source=source_content,
-                source_type=source_type,
-                style=settings["review_style"],
-                strictness=settings["strictness"],
-                on_progress=on_pipeline_progress
-            )
-            st.session_state["review"] = review
-            log_placeholder.empty()
+                review = orchestrator.review_paper(
+                    source=source_content,
+                    source_type=source_type,
+                    style=settings["review_style"],
+                    strictness=settings["strictness"],
+                    on_progress=on_pipeline_progress
+                )
+                st.session_state["review"] = review
+                st.session_state["review_is_mock"] = settings["mock_mode"]
+                log_placeholder.empty()
 
-        except ScannedPDFError:
-            log_placeholder.empty()
-            render_error("This PDF has no text layer. It may be a scanned image.")
-        except CorruptPDFError:
-            log_placeholder.empty()
-            render_error("The uploaded document could not be read or parsed.")
-        except Exception as e:
-            log_placeholder.empty()
-            msg = str(e)
-            if "rate limit" in msg.lower() or "429" in msg:
-                render_error("The API rate limit was reached. Try again in a minute.")
-            else:
-                render_error(f"Review could not be completed: {msg}")
+            except ScannedPDFError:
+                log_placeholder.empty()
+                render_error("This PDF has no text layer. It may be a scanned image.")
+            except CorruptPDFError:
+                log_placeholder.empty()
+                render_error("The uploaded document could not be read or parsed.")
+            except Exception as e:
+                log_placeholder.empty()
+                msg = str(e)
+                if "rate limit" in msg.lower() or "429" in msg:
+                    render_error("The API rate limit was reached. Try again in a minute.")
+                elif "401" in msg or "authentication" in msg.lower():
+                    render_error("Authentication failed. Check that your configured API key is valid.")
+                else:
+                    render_error(f"Review could not be completed: {msg}")
 
 # Display results
 if "review" in st.session_state:
-    render_review_results(st.session_state["review"])
+    render_review_results(
+        st.session_state["review"],
+        is_mock=st.session_state.get("review_is_mock", False),
+    )

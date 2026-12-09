@@ -18,31 +18,32 @@ class SummarizerAgent(Agent):
             name="SummarizerAgent",
             prompt_filename="summarizer.txt",
             output_schema=SummarizerOutput,
-            llm_client=llm_client
+            llm_client=llm_client,
         )
 
     def analyze(
         self,
         paper: ParsedPaper,
         style: str = "NeurIPS",
-        strictness: str = "balanced"
+        strictness: str = "balanced",
     ) -> SummarizerOutput:
         """Executes summarization on the parsed paper."""
-        # Focus on abstract, introduction, and conclusion for high-density summary
-        intro = paper.sections.get("Introduction", "")[:4000]
-        conclusion = paper.sections.get("Conclusion", "")[:3000]
+        body_context = self.resolve_sections(
+            paper,
+            ["Introduction", "Method", "Results", "Conclusion"],
+            max_chars=10000,
+        )
 
         prompt_input = (
             f"PAPER TITLE: {paper.title}\n"
             f"AUTHORS: {', '.join(paper.authors) if paper.authors else 'Not explicitly stated'}\n\n"
             f"ABSTRACT:\n{paper.abstract}\n\n"
-            f"INTRODUCTION EXCERPT:\n{intro}\n\n"
-            f"CONCLUSION EXCERPT:\n{conclusion}\n"
+            f"KEY PAPER SECTIONS:\n{body_context}\n"
         )
 
         return self.run(
             input_data=prompt_input,
             style=style,
             strictness=strictness,
-            context_hints={"title": paper.title}
+            context_hints={"title": paper.title},
         )

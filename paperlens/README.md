@@ -179,7 +179,7 @@ paperlens/
 
 ### Requirements
 - Python 3.10+
-- Anthropic API key (optional: PaperLens operates fully offline in Mock Mode)
+- Gemini API key from Google AI Studio (optional: PaperLens operates fully offline in Mock Mode)
 
 ### Step 1: Clone the Repository
 ```bash
@@ -211,12 +211,12 @@ cp .env.example .env
 
 Edit `.env` to configure your API keys and parameters:
 ```env
-# Anthropic API Key (leave empty to default to Mock Mode)
-ANTHROPIC_API_KEY=your_anthropic_api_key_here
+# Gemini API key from Google AI Studio (leave empty to default to Mock Mode)
+GEMINI_API_KEY=your_gemini_api_key_here
 
 # LLM Model Configuration
-LLM_PROVIDER=anthropic
-LLM_MODEL=claude-sonnet-4-5
+LLM_PROVIDER=gemini
+LLM_MODEL=gemini-2.5-flash
 
 # Set to true to run completely offline with mock data
 MOCK_MODE=false
@@ -301,7 +301,7 @@ Build and run PaperLens inside an isolated container:
 docker build -t paperlens .
 
 # Run container with API key passed as environment variable
-docker run -p 8501:8501 -e ANTHROPIC_API_KEY="sk-ant-..." paperlens
+docker run -p 8501:8501 -e GEMINI_API_KEY="your-gemini-api-key" paperlens
 
 # Run container in offline mock mode
 docker run -p 8501:8501 -e MOCK_MODE="true" paperlens
@@ -366,7 +366,7 @@ PaperLens is explicitly engineered as an **editorial and reviewer assistant tool
 - [ ] **Multimodal Diagram Analysis**: Incorporate vision models to inspect architectural diagrams, ablation curves, and qualitative sample figures.
 - [ ] **LaTeX AST Ingestion**: Direct parsing of `.tex` source archives from arXiv e-prints to preserve mathematical equations and citation trees.
 - [ ] **Automated Code Execution Sandbox**: Spin up isolated micro-containers to clone detected repositories, install dependencies, and run verification scripts.
-- [ ] **Multi-Model Ensemble Review**: Aggregate opinions from multiple LLM providers (Claude, GPT-4o, local Ollama models) into a consensus meta-review.
+- [ ] **Multi-Model Ensemble Review**: Aggregate opinions from multiple LLM providers (Gemini, GPT-4o, local Ollama models) into a consensus meta-review.
 
 ---
 

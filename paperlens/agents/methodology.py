@@ -18,7 +18,7 @@ class MethodologyAgent(Agent):
             name="MethodologyAgent",
             prompt_filename="methodology.txt",
             output_schema=MethodologyOutput,
-            llm_client=llm_client
+            llm_client=llm_client,
         )
 
     def analyze(
@@ -26,20 +26,16 @@ class MethodologyAgent(Agent):
         paper: ParsedPaper,
         style: str = "NeurIPS",
         strictness: str = "balanced",
-        retrieved_context: Optional[str] = None
+        retrieved_context: Optional[str] = None,
     ) -> MethodologyOutput:
         """Executes methodology evaluation."""
-        method_text = paper.sections.get("Method", "")[:6000]
-        exp_text = paper.sections.get("Experiments", "")[:5000]
-        results_text = paper.sections.get("Results", "")[:5000]
-
-        core_content = (
-            f"METHOD / ARCHITECTURE:\n{method_text}\n\n"
-            f"EXPERIMENTS & BENCHMARKS:\n{exp_text}\n\n"
-            f"RESULTS & ABLATIONS:\n{results_text}\n"
+        core_content = self.resolve_sections(
+            paper,
+            ["Method", "Experiments", "Results", "Appendix"],
+            max_chars=16000,
         )
         if retrieved_context:
-            core_content += f"\nRETRIEVED SALIENT SECTIONS:\n{retrieved_context}\n"
+            core_content += f"\n\nRETRIEVED SALIENT CHUNKS:\n{retrieved_context}\n"
 
         prompt_input = (
             f"PAPER TITLE: {paper.title}\n"
@@ -51,5 +47,5 @@ class MethodologyAgent(Agent):
             input_data=prompt_input,
             style=style,
             strictness=strictness,
-            context_hints={"title": paper.title, "strictness": strictness}
+            context_hints={"title": paper.title, "strictness": strictness},
         )

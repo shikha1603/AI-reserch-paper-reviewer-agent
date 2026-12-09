@@ -19,44 +19,50 @@ class NoveltyAgent(Agent):
             name="NoveltyAgent",
             prompt_filename="novelty.txt",
             output_schema=NoveltyOutput,
-            llm_client=llm_client
+            llm_client=llm_client,
         )
 
     def analyze(
         self,
         paper: ParsedPaper,
         style: str = "NeurIPS",
-        strictness: str = "balanced"
+        strictness: str = "balanced",
+        retrieved_context: Optional[str] = None,
     ) -> NoveltyOutput:
         """Executes novelty assessment with live or mocked related literature retrieval."""
-        # Query arXiv and Semantic Scholar for related papers
         related_papers: List[RelatedPaper] = []
         try:
             related_papers = search_related_papers(
                 title=paper.title,
                 abstract=paper.abstract,
-                max_results=4
+                max_results=4,
             )
         except Exception:
             pass
 
-        # Format related literature context
-        related_str = ""
         if related_papers:
-            for p in related_papers:
-                auth_str = ", ".join(p.authors[:3])
-                related_str += f"- Title: {p.title} ({p.year or 'N/A'})\n  Authors: {auth_str}\n  URL: {p.url or 'N/A'}\n  Summary: {p.relevance_summary}\n\n"
+            related_str = "\n\n".join(
+                f"- Title: {p.title} ({p.year or 'N/A'})\n"
+                f"  Authors: {', '.join(p.authors[:3])}\n"
+                f"  URL: {p.url or 'N/A'}\n"
+                f"  Summary: {p.relevance_summary}"
+                for p in related_papers
+            )
         else:
-            related_str = "No external literature retrieved or offline mode active."
+            related_str = "No external literature retrieved (network offline or API unavailable)."
 
-        rel_work_section = paper.sections.get("Related Work", "")[:3500]
-        intro_section = paper.sections.get("Introduction", "")[:3500]
+        paper_context = self.resolve_sections(
+            paper,
+            ["Related Work", "Introduction", "Method"],
+            max_chars=10000,
+        )
+        if retrieved_context:
+            paper_context += f"\n\nRETRIEVED SALIENT CHUNKS:\n{retrieved_context}\n"
 
         prompt_input = (
             f"PAPER TITLE: {paper.title}\n"
             f"ABSTRACT:\n{paper.abstract}\n\n"
-            f"PAPER'S OWN RELATED WORK SECTION:\n{rel_work_section}\n\n"
-            f"PAPER INTRODUCTION CLAIMS:\n{intro_section}\n\n"
+            f"PAPER CLAIMS & RELATED WORK CONTEXT:\n{paper_context}\n\n"
             f"EXTERNAL RETRIEVED PRIOR ART (arXiv / Semantic Scholar):\n{related_str}\n"
         )
 
@@ -64,10 +70,9 @@ class NoveltyAgent(Agent):
             input_data=prompt_input,
             style=style,
             strictness=strictness,
-            context_hints={"title": paper.title, "strictness": strictness}
+            context_hints={"title": paper.title, "strictness": strictness},
         )
 
-        # Merge fetched papers into output if LLM missed them
         if not res.related_works_found and related_papers:
             res.related_works_found = related_papers
 

@@ -12,14 +12,20 @@ BASE_DIR = Path(__file__).resolve().parent
 load_dotenv(BASE_DIR / ".env")
 
 # LLM Configuration
-LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "anthropic").strip()
-LLM_MODEL: str = os.getenv("LLM_MODEL", "claude-sonnet-4-5").strip()
+LLM_PROVIDER: str = os.getenv("LLM_PROVIDER", "gemini").strip()
+LLM_MODEL: str = os.getenv("LLM_MODEL", "gemini-2.5-flash").strip()
+GEMINI_API_KEY: str = os.getenv("GEMINI_API_KEY", "").strip()
 ANTHROPIC_API_KEY: str = os.getenv("ANTHROPIC_API_KEY", "").strip()
 OPENAI_API_KEY: str = os.getenv("OPENAI_API_KEY", "").strip()
 
 # Mock Mode Configuration
 _mock_raw = os.getenv("MOCK_MODE", "").strip().lower()
-MOCK_MODE: bool = _mock_raw in ("true", "1", "yes") or not bool(ANTHROPIC_API_KEY)
+_provider_api_key = {
+	"gemini": GEMINI_API_KEY,
+	"anthropic": ANTHROPIC_API_KEY,
+	"openai": OPENAI_API_KEY,
+}.get(LLM_PROVIDER.lower(), "")
+MOCK_MODE: bool = _mock_raw in ("true", "1", "yes") or not bool(_provider_api_key)
 
 # Storage & Cache Configuration
 CACHE_DIR: Path = BASE_DIR / os.getenv("CACHE_DIR", ".cache")

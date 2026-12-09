@@ -65,16 +65,41 @@ html, body, [data-testid="stAppViewContainer"], [data-testid="stHeader"] {
     margin: 0 auto !important;
 }
 
-/* Hide default Streamlit chrome & tooltips */
-#MainMenu, footer, header [data-testid="stToolbar"], [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stTooltipIcon"], [data-testid="stTooltipContent"] {
+/* Hide unwanted Streamlit chrome & tooltips while keeping sidebar expand button accessible */
+#MainMenu, footer, [data-testid="stToolbarActions"], [data-testid="stMainMenu"], [data-testid="stAppDeployButton"], .stDeployButton, [data-testid="stDecoration"], [data-testid="stStatusWidget"], [data-testid="stTooltipIcon"], [data-testid="stTooltipContent"] {
     visibility: hidden !important;
     display: none !important;
 }
 
-header {
+header, [data-testid="stHeader"] {
     background-color: transparent !important;
-    height: 0 !important;
-    min-height: 0 !important;
+    pointer-events: none !important;
+}
+
+[data-testid="stToolbar"] {
+    background: transparent !important;
+    pointer-events: none !important;
+}
+
+[data-testid="stExpandSidebarButton"], [data-testid="collapsedControl"], [data-testid="stSidebarCollapsedControl"] {
+    visibility: visible !important;
+    display: inline-flex !important;
+    pointer-events: auto !important;
+    color: var(--muted-text) !important;
+    background-color: transparent !important;
+    border: 1px solid transparent !important;
+    border-radius: 4px !important;
+}
+
+[data-testid="stExpandSidebarButton"]:hover, [data-testid="collapsedControl"]:hover {
+    color: var(--text-color) !important;
+    border-color: var(--hairline-border) !important;
+    background-color: var(--surface-color) !important;
+}
+
+[data-testid="stExpandSidebarButton"] svg, [data-testid="collapsedControl"] svg {
+    fill: currentColor !important;
+    stroke: currentColor !important;
 }
 
 /* Typography */
@@ -89,11 +114,13 @@ p, div, label, span {
     color: var(--text-color);
 }
 
-.review-prose {
-    font-family: var(--font-serif);
-    font-size: 16px;
-    line-height: 1.68;
-    color: var(--text-color);
+.review-prose,
+[data-testid="stVerticalBlock"]:has(> .element-container .review-prose-anchor) [data-testid="stMarkdownContainer"] p,
+[data-testid="stVerticalBlock"]:has(> .element-container .review-prose-anchor) [data-testid="stMarkdownContainer"] li {
+    font-family: var(--font-serif) !important;
+    font-size: 16px !important;
+    line-height: 1.68 !important;
+    color: var(--text-color) !important;
 }
 
 .review-prose h1, .review-prose h2, .review-prose h3, .review-prose h4 {
